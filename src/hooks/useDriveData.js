@@ -6,6 +6,7 @@ export function useDriveData() {
     const [data, setData] = useState(null); // Contenido del JSON
     const [fileId, setFileId] = useState(null); // ID del archivo en Drive
     const [loading, setLoading] = useState(true);
+    const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState(null);
     const [isInitialized, setIsInitialized] = useState(false);
 
@@ -71,6 +72,7 @@ export function useDriveData() {
     // 4. Guardar datos
     const saveData = async (newData) => {
         if (!fileId) return;
+        setIsProcessing(true);
         try {
             // Optimistic update
             setData(newData);
@@ -79,13 +81,15 @@ export function useDriveData() {
             console.error('Save error:', err);
             setError('Error guardando datos');
             // Revertir optimistic update si es crítico, o mostrar alerta
+        } finally {
+            setIsProcessing(false);
         }
     };
 
     // 5. Funciones de Backup/Restore
     const createBackupZip = async () => {
         try {
-            setLoading(true);
+            setIsProcessing(true);
             const { createBackup } = await import('../services/drive');
             await createBackup(data);
             alert('Backup creado exitosamente en Google Drive');
@@ -104,7 +108,7 @@ export function useDriveData() {
 
     const restoreFromBackup = async (fileId) => {
         try {
-            setLoading(true);
+            setIsProcessing(true);
             const { restoreBackup } = await import('../services/drive');
             const restoredData = await restoreBackup(fileId);
             setData(restoredData);
@@ -120,14 +124,22 @@ export function useDriveData() {
     };
 
     const deleteFileFromDrive = async (fileId) => {
-        const { deleteFile } = await import('../services/drive');
-        await deleteFile(fileId);
+        setIsProcessing(true);
+        try {
+            const { deleteFile } = await import('../services/drive');
+            await deleteFile(fileId);
+        } catch (err) {
+            console.error("Error deleting file:", err);
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
     return {
         user,
         data,
         loading,
+        isProcessing,
         error,
         isInitialized,
         login: handleLogin,

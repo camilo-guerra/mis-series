@@ -14,7 +14,15 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
         comentarios: '',
         ver: '',
         imageFile: null,
-        imageUrl: '' // ID of drive file or URL
+        imageUrl: '', // ID of drive file or URL
+        // Reminder fields
+        nextEpisodeDate: '',
+        nextEpisodeTime: '',
+        reminderEnabled: false,
+        emailGuest: '',
+        customMessage: '',
+        emailMinutes: 1440,
+        popupMinutes: 30
     });
 
     useEffect(() => {
@@ -31,7 +39,15 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
                     comentarios: itemToEdit.comentarios || '',
                     ver: itemToEdit.ver || '',
                     imageFile: null,
-                    imageUrl: itemToEdit.imageId || '' // We act as if imageId is the URL for the field
+                    imageUrl: itemToEdit.imageId || '', // We act as if imageId is the URL for the field
+                    // Load reminder data
+                    nextEpisodeDate: itemToEdit.nextEpisodeDate || '',
+                    nextEpisodeTime: itemToEdit.nextEpisodeTime || '',
+                    reminderEnabled: itemToEdit.reminderEnabled || false,
+                    emailGuest: itemToEdit.emailGuest || '',
+                    customMessage: itemToEdit.customMessage || '',
+                    emailMinutes: itemToEdit.emailMinutes || 1440,
+                    popupMinutes: itemToEdit.popupMinutes || 30
                 });
             } else {
                 setFormData({
@@ -45,7 +61,14 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
                     comentarios: '',
                     ver: '',
                     imageFile: null,
-                    imageUrl: '' // ID of drive file or URL
+                    imageUrl: '', // ID of drive file or URL
+                    nextEpisodeDate: '',
+                    nextEpisodeTime: '',
+                    reminderEnabled: false,
+                    emailGuest: '',
+                    customMessage: '',
+                    emailMinutes: 1440,
+                    popupMinutes: 30
                 });
             }
         }
@@ -112,6 +135,14 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
                 history = [...history, { date: now, status: formData.status, action: 'status_change' }];
             }
 
+            let airingDay = formData.airingDay;
+            if (formData.reminderEnabled && formData.nextEpisodeDate) {
+                const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+                const dateParts = formData.nextEpisodeDate.split('-'); // YYYY-MM-DD
+                const date = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
+                airingDay = days[date.getDay()];
+            }
+
             const newItem = {
                 id: itemToEdit ? itemToEdit.id : Date.now(), // Preserve ID if edit
                 title: formData.title,
@@ -119,14 +150,23 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
                 categories: formData.categories,
                 status: formData.status,
                 isAiring: formData.isAiring,
-                airingDay: formData.airingDay,
+                airingDay: airingDay,
                 guia: formData.guia,
                 comentarios: formData.comentarios,
                 ver: formData.ver,
                 imageId: imageId,
                 history: history,
                 createdAt: itemToEdit ? itemToEdit.createdAt : now,
-                order: itemToEdit ? itemToEdit.order : Date.now()
+                order: itemToEdit ? itemToEdit.order : Date.now(),
+                // Save reminder fields
+                nextEpisodeDate: formData.nextEpisodeDate,
+                nextEpisodeTime: formData.nextEpisodeTime,
+                reminderEnabled: formData.reminderEnabled,
+                emailGuest: formData.emailGuest,
+                customMessage: formData.customMessage,
+                emailMinutes: formData.emailMinutes,
+                popupMinutes: formData.popupMinutes,
+                calendarEventId: itemToEdit ? itemToEdit.calendarEventId : null // Preserve event ID if exists
             };
 
             await onSave(newItem);
@@ -230,20 +270,115 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
                                             <span className="text-sm font-medium text-blue-200">¿En emisión?</span>
                                         </label>
 
-                                        {formData.isAiring && (
-                                            <div className="mt-3">
-                                                <label className="block text-xs font-medium text-blue-300 mb-1">Día de Estreno</label>
-                                                <select
-                                                    className="w-full bg-black/40 border border-blue-500/30 rounded-lg p-2 text-white text-sm outline-none focus:border-blue-400"
-                                                    value={formData.airingDay || 'Lunes'}
-                                                    onChange={(e) => setFormData({ ...formData, airingDay: e.target.value })}
-                                                >
-                                                    {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => (
-                                                        <option key={day} value={day}>{day}</option>
-                                                    ))}
-                                                </select>
+                                        {formData.isAiring && (<>
+                                            {!formData.reminderEnabled && (
+                                                <div className="mt-3">
+                                                    <label className="block text-xs font-medium text-blue-300 mb-1">Día de Estreno</label>
+                                                    <select
+                                                        className="w-full bg-black/40 border border-blue-500/30 rounded-lg p-2 text-white text-sm outline-none focus:border-blue-400"
+                                                        value={formData.airingDay || 'Lunes'}
+                                                        onChange={(e) => setFormData({ ...formData, airingDay: e.target.value })}
+                                                    >
+                                                        {['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'].map(day => (
+                                                            <option key={day} value={day}>{day}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            )}
+
+                                            {/* Calendar Reminder Section */}
+                                            <div className="mt-4 pt-4 border-t border-blue-500/30">
+                                                <label className="flex items-center gap-3 cursor-pointer mb-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="w-4 h-4 rounded border-gray-600 text-green-500 focus:ring-green-500 bg-gray-700"
+                                                        checked={formData.reminderEnabled || false}
+                                                        onChange={(e) => setFormData({ ...formData, reminderEnabled: e.target.checked })}
+                                                    />
+                                                    <span className="text-sm font-bold text-green-300">📅 Activar Recordatorio Semanal</span>
+                                                </label>
+
+                                                {formData.reminderEnabled && (
+                                                    <div className="space-y-3 pl-2 border-l-2 border-green-500/30 bg-black/20 p-3 rounded-r-lg animate-fadeIn">
+
+                                                        {/* Fecha y Hora Próximo Episodio */}
+                                                        <div className="flex gap-2">
+                                                            <div className="flex-1">
+                                                                <label className="block text-xs font-medium text-gray-400 mb-1">Fecha de Primero / Próximo Episodio</label>
+                                                                <input
+                                                                    type="date"
+                                                                    className="w-full bg-black/40 border border-green-500/30 rounded-lg p-2 text-white text-sm outline-none focus:border-green-400"
+                                                                    value={formData.nextEpisodeDate}
+                                                                    onChange={(e) => setFormData({ ...formData, nextEpisodeDate: e.target.value })}
+                                                                />
+                                                            </div>
+                                                            <div className="w-1/3">
+                                                                <label className="block text-xs font-medium text-gray-400 mb-1">Hora (Opcional)</label>
+                                                                <input
+                                                                    type="time"
+                                                                    className="w-full bg-black/40 border border-green-500/30 rounded-lg p-2 text-white text-sm outline-none focus:border-green-400"
+                                                                    value={formData.nextEpisodeTime}
+                                                                    onChange={(e) => setFormData({ ...formData, nextEpisodeTime: e.target.value })}
+                                                                />
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Configuración de Tiempos */}
+                                                        <div className="grid grid-cols-2 gap-3">
+                                                            <div>
+                                                                <label className="block text-xs font-medium text-gray-400 mb-1">⏰ Correo antes:</label>
+                                                                <select
+                                                                    className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white text-xs outline-none focus:border-green-400"
+                                                                    value={formData.emailMinutes}
+                                                                    onChange={(e) => setFormData({ ...formData, emailMinutes: Number(e.target.value) })}
+                                                                >
+                                                                    <option value={10}>10 minutos</option>
+                                                                    <option value={60}>1 hora</option>
+                                                                    <option value={720}>12 horas</option>
+                                                                    <option value={1440}>24 horas</option>
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-xs font-medium text-gray-400 mb-1">📲 Notificación antes:</label>
+                                                                <select
+                                                                    className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white text-xs outline-none focus:border-green-400"
+                                                                    value={formData.popupMinutes}
+                                                                    onChange={(e) => setFormData({ ...formData, popupMinutes: Number(e.target.value) })}
+                                                                >
+                                                                    <option value={10}>10 minutos</option>
+                                                                    <option value={30}>30 minutos</option>
+                                                                    <option value={60}>1 hora</option>
+                                                                </select>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Invitado */}
+                                                        <div>
+                                                            <label className="block text-xs font-medium text-gray-400 mb-1">Invitar amigo (Email opcional)</label>
+                                                            <input
+                                                                type="email"
+                                                                placeholder="amigo@gmail.com"
+                                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white text-sm outline-none focus:border-green-400 placeholder:text-gray-600"
+                                                                value={formData.emailGuest}
+                                                                onChange={(e) => setFormData({ ...formData, emailGuest: e.target.value })}
+                                                            />
+                                                        </div>
+
+                                                        {/* Mensaje Personalizado */}
+                                                        <div>
+                                                            <label className="block text-xs font-medium text-gray-400 mb-1">Mensaje Personalizado</label>
+                                                            <textarea
+                                                                rows="2"
+                                                                placeholder="¡No olvidar las palomitas! 🍿"
+                                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white text-sm outline-none focus:border-green-400 resize-none placeholder:text-gray-600"
+                                                                value={formData.customMessage}
+                                                                onChange={(e) => setFormData({ ...formData, customMessage: e.target.value })}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
-                                        )}
+                                        </>)}
                                     </div>
                                 )}
                             </div>

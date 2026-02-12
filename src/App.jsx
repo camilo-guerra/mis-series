@@ -7,7 +7,7 @@ import { RestoreModal } from './components/RestoreModal';
 import { Button, NavItem } from './components/ui';
 
 function App() {
-    const { user, data, loading, error, login, saveData, isInitialized, createBackupZip, deleteFileFromDrive } = useDriveData();
+    const { user, data, loading, isProcessing, error, login, saveData, isInitialized, createBackupZip, deleteFileFromDrive } = useDriveData();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
@@ -15,6 +15,9 @@ function App() {
     const [categoryFilter, setCategoryFilter] = useState('todos'); // Todas, Serie, Pelicula...
     const [search, setSearch] = useState('');
     const [itemToEdit, setItemToEdit] = useState(null);
+    const [localProcessing, setLocalProcessing] = useState(false);
+
+    const isBusy = isProcessing || localProcessing;
 
     const AVAILABLE_CATEGORIES = ['Serie', 'Película', 'Libro', 'Anime', 'OVA', 'Documental', 'Corto', 'Manga', 'Otra'];
 
@@ -154,32 +157,106 @@ function App() {
     };
 
     const handleSaveItem = async (newItem) => {
-        let newData;
-        if (itemToEdit) {
-            // Update existing
-            newData = data.map(item => item.id === newItem.id ? newItem : item);
-            if (selectedItem && selectedItem.id === newItem.id) {
-                setSelectedItem(newItem);
+        setLocalProcessing(true);
+        try {
+            // --- Google Calendar Integration ---
+            // Condiciones para borrar evento existente:
+            // 1. Tiene ID de evento Y
+            // 2. (Ya no lo está viendo O ya no está en emisión O desactivó recordatorio)
+            if (newItem.calendarEventId) {
+                const shouldDelete = newItem.status !== 'viendo' || !newItem.isAiring || !newItem.reminderEnabled;
+
+                if (shouldDelete) {
+                    console.log("Eliminando evento de calendario (Condiciones de limpieza)...");
+                    const { deleteEvent } = await import('./services/calendar');
+                    await deleteEvent(newItem.calendarEventId);
+                    newItem.calendarEventId = null; // Limpiar ID del item
+                }
             }
-        } else {
-            // Create new
-            newData = [newItem, ...(data || [])];
+
+            // Condiciones para crear/actualizar evento:
+            // 1. Está viendo Y En Emisión Y Recordatorio Activo Y Tiene fecha próxima
+            const shouldCreate = newItem.status === 'viendo' && newItem.isAiring && newItem.reminderEnabled && newItem.nextEpisodeDate;
+
+            if (shouldCreate) {
+                const { createRecurringEvent, deleteEvent } = await import('./services/calendar');
+
+                // Si ya tiene ID (y no fue borrado arriba), significa que es una EDIT y debemos actualizar.
+                // Estrategia: Borrar y Re-crear para manejar cambios complejos (recurrencia, horas, etc.)
+                if (newItem.calendarEventId) {
+                    console.log("Actualizando evento de calendario...");
+                    await deleteEvent(newItem.calendarEventId);
+                }
+
+                console.log("Creando nuevo evento recurrente...");
+                const eventId = await createRecurringEvent(
+                    newItem,
+                    newItem.nextEpisodeDate,
+                    newItem.nextEpisodeTime,
+                    newItem.emailGuest,
+                    newItem.customMessage,
+                    newItem.emailMinutes,
+                    newItem.popupMinutes
+                );
+                newItem.calendarEventId = eventId;
+            }
+            // -----------------------------------
+
+        } catch (error) {
+            console.error("Calendar sync error:", error);
+            alert("Hubo un problema con Google Calendar, pero guardaremos los cambios localmente.");
         }
-        await saveData(newData);
-        setIsModalOpen(false);
-        setItemToEdit(null);
+
+        try {
+            let newData;
+            if (itemToEdit) {
+                // Update existing
+                newData = data.map(item => item.id === newItem.id ? newItem : item);
+                if (selectedItem && selectedItem.id === newItem.id) {
+                    setSelectedItem(newItem);
+                }
+            } else {
+                // Create new
+                newData = [newItem, ...(data || [])];
+            }
+            await saveData(newData);
+            setIsModalOpen(false);
+            setItemToEdit(null);
+        } catch (err) {
+            console.error("Error saving data:", err);
+            alert("Error al guardar los datos en Drive.");
+        } finally {
+            setLocalProcessing(false);
+        }
     };
 
     const handleDeleteItem = async (item) => {
         if (window.confirm(`¿Estás seguro de eliminar "${item.title}"?`)) {
-            // Optimistic update local data
-            const newData = data.filter(i => i.id !== item.id);
-            setSelectedItem(null);
-            await saveData(newData);
+            setLocalProcessing(true);
+            try {
+                // 1. Eliminar evento de calendario si existe
+                if (item.calendarEventId) {
+                    try {
+                        const { deleteEvent } = await import('./services/calendar');
+                        await deleteEvent(item.calendarEventId);
+                    } catch (err) {
+                        console.error("Error deleting calendar event:", err);
+                    }
+                }
 
-            // Background delete image if applicable
-            if (item.imageId && !item.imageId.startsWith('http')) {
-                deleteFileFromDrive(item.imageId).catch(err => console.error("Error deleting image:", err));
+                // 2. Optimistic update local data
+                const newData = data.filter(i => i.id !== item.id);
+                setSelectedItem(null);
+                await saveData(newData);
+
+                // 3. Background delete image if applicable
+                if (item.imageId && !item.imageId.startsWith('http')) {
+                    deleteFileFromDrive(item.imageId).catch(err => console.error("Error deleting image:", err));
+                }
+            } catch (err) {
+                console.error("Delete operation failed:", err);
+            } finally {
+                setLocalProcessing(false);
             }
         }
     };
@@ -383,6 +460,14 @@ function App() {
                 onEdit={() => handleEditItem(selectedItem)}
                 onDelete={() => handleDeleteItem(selectedItem)}
             />
+
+            {/* Global Processing Loader */}
+            {isBusy && (
+                <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black/60 backdrop-blur-md">
+                    <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mb-4"></div>
+                    <p className="text-white font-medium animate-pulse text-lg">Procesando cambios...</p>
+                </div>
+            )}
         </div>
     );
 }
