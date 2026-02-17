@@ -19,7 +19,7 @@ function App() {
 
     const isBusy = isProcessing || localProcessing;
 
-    const AVAILABLE_CATEGORIES = ['Serie', 'Película', 'Libro', 'Anime', 'OVA', 'Documental', 'Corto', 'Manga', 'Otra'];
+    const AVAILABLE_CATEGORIES = ['Serie', 'Película', 'Libro', 'Anime', 'OVA', 'Documental', 'Corto', 'Manga', 'Actividad', 'Restaurante', 'Otra'];
 
     // Filtrado y Ordenamiento Complejo
     const filteredData = useMemo(() => {

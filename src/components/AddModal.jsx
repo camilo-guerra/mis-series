@@ -76,7 +76,7 @@ export function AddModal({ isOpen, onClose, onSave, itemToEdit }) {
 
     if (!isOpen) return null;
 
-    const AVAILABLE_CATEGORIES = ['Serie', 'Película', 'Libro', 'Anime', 'OVA', 'Documental', 'Corto', 'Manga', 'Otra'];
+    const AVAILABLE_CATEGORIES = ['Serie', 'Película', 'Libro', 'Anime', 'OVA', 'Documental', 'Corto', 'Manga', 'Actividad', 'Restaurante', 'Otra'];
 
     const handleChange = (e) => {
         const { name, value } = e.target;
